@@ -23,6 +23,10 @@ parser.add_argument('--test_batch_size', type=int, default=1000)
 parser.add_argument('--save', type=str, default='./experiment1')
 parser.add_argument('--debug', action='store_true')
 parser.add_argument('--gpu', type=int, default=0)
+parser.add_argument('--seed', type=int, default=0)
+parser.add_argument('--train_limit', type=int, default=0, help='use only first N training images (0 = all)')
+parser.add_argument('--num_workers', type=int, default=2)
+parser.add_argument('--metrics_path', type=str, default=None, help='write final metrics JSON here')
 args = parser.parse_args()
 
 if args.adjoint:
@@ -178,14 +182,18 @@ def get_mnist_loaders(data_aug=False, batch_size=128, test_batch_size=1000, perc
         transforms.ToTensor(),
     ])
 
+    train_set = datasets.MNIST(root='.data/mnist', train=True, download=True, transform=transform_train)
+    train_eval_set = datasets.MNIST(root='.data/mnist', train=True, download=True, transform=transform_test)
+    if args.train_limit > 0:
+        train_set = torch.utils.data.Subset(train_set, range(args.train_limit))
+        train_eval_set = torch.utils.data.Subset(train_eval_set, range(args.train_limit))
+
     train_loader = DataLoader(
-        datasets.MNIST(root='.data/mnist', train=True, download=True, transform=transform_train), batch_size=batch_size,
-        shuffle=True, num_workers=2, drop_last=True
+        train_set, batch_size=batch_size, shuffle=True, num_workers=args.num_workers, drop_last=True
     )
 
     train_eval_loader = DataLoader(
-        datasets.MNIST(root='.data/mnist', train=True, download=True, transform=transform_test),
-        batch_size=test_batch_size, shuffle=False, num_workers=2, drop_last=True
+        train_eval_set, batch_size=test_batch_size, shuffle=False, num_workers=args.num_workers, drop_last=True
     )
 
     test_loader = DataLoader(
@@ -276,6 +284,7 @@ def get_logger(logpath, filepath, package_files=[], displaying=True, saving=True
 
 if __name__ == '__main__':
 
+    torch.manual_seed(args.seed)
     makedirs(args.save)
     logger = get_logger(logpath=os.path.join(args.save, 'logs'), filepath=os.path.abspath(__file__))
     logger.info(args)
@@ -374,3 +383,10 @@ if __name__ == '__main__':
                         b_nfe_meter.avg, train_acc, val_acc
                     )
                 )
+
+    if args.metrics_path:
+        import json
+        with torch.no_grad():
+            final_acc = accuracy(model, test_loader)
+        with open(args.metrics_path, 'w') as f:
+            json.dump({'test_error_percent': 100.0 * (1.0 - final_acc), 'best_test_error_percent': 100.0 * (1.0 - best_acc)}, f)

@@ -1,8 +1,5 @@
+.data/
+experiment*/
+__pycache__/
 *.egg-info/
-.installed.cfg
-*.egg
-*__pycache__*
-*.pyc
-.vscode
-build
-dist
+.venv/
